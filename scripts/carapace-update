@@ -1,0 +1,43 @@
+#!/bin/sh
+# carapace-update: get the newest Golem.
+#   1. asks GitHub for the newest "scratch" release of Aaryan-25/golem
+#   2. downloads its ISO and checks the checksum GitHub gives for it (a mismatch is thrown away)
+#   3. keeps it only after your y, in /root/golem-updates (or $GOLEM_KEEP)
+# Then you write it to your USB stick. Nothing on this computer changes on its own.
+# Tests point GOLEM_RELEASE at a pretend release.
+set -eu
+LIST=${GOLEM_RELEASE:-https://api.github.com/repos/Aaryan-25/golem/releases?per_page=30}
+KEEP=${GOLEM_KEEP:-/root/golem-updates}
+WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+
+echo "Asking GitHub for the newest Golem ..."
+curl -fsSL "$LIST" -o "$WORK/list.json" || { echo "carapace-update: couldn't reach GitHub (no internet?)"; exit 1; }
+
+# The first scratch release, and its ISO's checksum and address.
+tr ',{}' '\n\n\n' < "$WORK/list.json" | awk -F'"' '
+    $2 == "tag_name" && $4 ~ /^scratch-/ && !tag  { tag = $4; next }
+    tag && $2 == "name" && $4 ~ /\.iso$/         { iso = 1 }
+    tag && iso && $2 == "digest"                 { sum = $4 }
+    tag && iso && $2 == "browser_download_url"   { print tag, sum, $4; exit }
+' > "$WORK/newest"
+read -r TAG SUM URL < "$WORK/newest" || { echo "carapace-update: no Golem release found"; exit 1; }
+SUM=${SUM#sha256:}
+NOW=$(cat /etc/golem/version 2>/dev/null || echo "unknown")
+
+echo "This system: $NOW"
+echo "Newest:      $TAG"
+if [ "$NOW" = "$TAG" ]; then echo "You already have the newest."; exit 0; fi
+
+echo "Downloading $TAG ..."
+curl -fsSL "$URL" -o "$WORK/golem.iso"
+GOT=$(sha256sum "$WORK/golem.iso" | cut -d' ' -f1)
+if [ "$GOT" != "$SUM" ]; then echo "carapace-update: the checksum doesn't match: thrown away"; exit 1; fi
+echo "Checksum matches ($(du -h "$WORK/golem.iso" | cut -f1))."
+
+printf 'Keep it? Type y and press Enter (anything else = no): '
+read -r answer || answer=
+[ "$answer" = y ] || { echo "Not kept."; exit 0; }
+mkdir -p "$KEEP"
+mv "$WORK/golem.iso" "$KEEP/golem-$TAG.iso"
+echo "kept: $KEEP/golem-$TAG.iso"
+echo "To use it: write it to your USB stick (dd if=$KEEP/golem-$TAG.iso of=/dev/YOUR-STICK bs=4M) and start from it."
