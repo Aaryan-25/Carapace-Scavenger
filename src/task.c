@@ -134,9 +134,13 @@ int cmd_task(int argc, char **argv)
             return 0;
         /* Ask (unless HOW is "yes"). Only exactly "y" then Enter counts; anything else (even "Y" or "yes")
            is a no. It reads the keyboard directly and ignores -y, so -y can never run a task.
-           Note: if HOW is "yes" but there was no shown copy, the code still lands here with a FRESH download,
-           shows it, and skips the question, so it runs without a y. (See the bug list.) */
-        if (strcmp(how, "yes") != 0) {
+           If HOW is "yes" but there was no shown copy, this is a FRESH download nobody has read yet: it is shown
+           and kept (so "yes" can run it next time), but not run now. Nothing runs that wasn't shown first. */
+        if (strcmp(how, "yes") == 0) {
+            say("This task is new: read it above, then run it with  carapace task yes  (or Run it in Lantern).");
+            return 0;
+        }
+        {
             printf("Run it? Type y and press Enter (anything else = no): ");
             fflush(stdout);
             if (!fgets(answer, sizeof answer, stdin) || strcmp(answer, "y\n") != 0) {
