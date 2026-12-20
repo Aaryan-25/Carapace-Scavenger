@@ -35,7 +35,7 @@ curl -fsSL "$LIST" -o "$WORK/list.json" || { echo "carapace-update: couldn't rea
 # This depends on GitHub listing these keys in this order; if GitHub changed the order it would break.
 # The first scratch release, and its ISO's checksum and address.
 tr ',{}' '\n\n\n' < "$WORK/list.json" | awk -F'"' '
-    $2 == "tag_name" && $4 ~ /^scratch-/ && !tag  { tag = $4; next }
+    $2 == "tag_name" && $4 ~ /^scratch-/          { tag = $4; iso = 0; sum = ""; next }   # a new release: forget the last one
     tag && $2 == "name" && $4 ~ /\.iso$/         { iso = 1 }
     tag && iso && $2 == "digest"                 { sum = $4 }
     tag && iso && $2 == "browser_download_url"   { print tag, sum, $4; exit }
